@@ -25,6 +25,10 @@ import (
 	"gvisor.dev/gvisor/runsc/flag"
 )
 
+// SyscallRules aliases seccomp.SyscallRules so extensions outside gVisor can
+// implement SeccompRules without depending on pkg/seccomp.
+type SyscallRules = seccomp.SyscallRules
+
 // Extension is implemented by alternative LisaFS backends. The first
 // registered Extension whose TryHandleMount returns a non-nil implementation
 // handles the mount.
@@ -47,7 +51,7 @@ type Extension interface {
 
 	// SeccompRules returns additional rules to merge into the stock
 	// gofer's seccomp allowlist.
-	SeccompRules() seccomp.SyscallRules
+	SeccompRules() SyscallRules
 }
 
 type setFlags interface {
@@ -69,10 +73,12 @@ type GoferPrepareResult struct {
 	// via re-exec arguments or in-process when the gofer does not re-exec.
 	FlagOverrides map[string]string
 
-	// PassFDs lists file descriptors that must remain open across gofer
-	// re-exec. Extensions should keep FD_CLOEXEC set on these descriptors; the
-	// gofer clears FD_CLOEXEC immediately before re-exec (after spawning any
-	// helper processes) and leaves FD_CLOEXEC set when not re-execing.
+	// PassFDs lists file descriptors to keep open across gofer re-exec.
+	// Extensions should keep FD_CLOEXEC set; the gofer clears it immediately
+	// before re-exec (after spawning helper processes) and leaves it set when
+	// not re-execing. The extension owns these descriptors and must keep any
+	// GC-finalized wrapper (e.g., *os.File) alive until re-exec, or for the
+	// descriptor's lifetime on the in-process path.
 	PassFDs []int
 }
 
